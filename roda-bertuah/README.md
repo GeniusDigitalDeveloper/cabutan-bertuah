@@ -15,8 +15,8 @@ Data disimpan dalam **Firebase**, projek **Roda Bertuah** (`roda-bertuah-izzul`)
 | `supabase/roda-bertuah-schema.sql` | Arkib | Skema lama Supabase (tidak digunakan lagi). |
 
 Link (GitHub Pages):
-- Roda: `https://izzulisyraf011207.github.io/cabutan-bertuah/roda-bertuah/`
-- Admin: `https://izzulisyraf011207.github.io/cabutan-bertuah/roda-bertuah/admin.html`
+- Roda: `https://geniusdigitaldeveloper.github.io/cabutan-bertuah/roda-bertuah/`
+- Admin: `https://geniusdigitaldeveloper.github.io/cabutan-bertuah/roda-bertuah/admin.html`
 
 Link (Firebase Hosting, kandungan sama):
 - Roda: `https://roda-bertuah-izzul.web.app/roda-bertuah/`
