@@ -1,19 +1,39 @@
 # Roda Bertuah (nama murid)
 
 Sistem roda bertuah **nama sahaja**, berasingan sepenuhnya daripada Cabutan Bertuah.
-Data disimpan dalam projek Supabase baharu **Roda Bertuah** (`pieguphzlymuajyzpnmx`, region Singapura).
+Data disimpan dalam **Firebase**, projek **Roda Bertuah** (`roda-bertuah-izzul`): Cloud Firestore
+(region Singapura `asia-southeast1`) dan Firebase Authentication. Supabase tidak lagi digunakan.
 
 | Fail | Untuk siapa | Fungsi |
 |---|---|---|
 | `roda-bertuah/index.html` | Sesiapa (tanpa log masuk) | **Satu roda**: semua nama (lelaki & perempuan, semua kelas) bercampur dalam **susunan rawak**. Boleh pilih **Semua Kelas** atau satu kelas sahaja. |
 | `roda-bertuah/admin.html` | Admin sahaja | Import fail Excel (banyak fail sekali gus), semak sebelum simpan, senarai nama, padam, tambah satu nama, muat turun templat & eksport Excel. |
 | `roda-bertuah/excel.js` | — | Pembaca Excel (.xlsx/.xls/.csv) yang dikongsi oleh roda dan admin. |
-| `roda-bertuah/config.js` | — | URL & kunci publishable projek Roda Bertuah. |
-| `supabase/roda-bertuah-schema.sql` | Rujukan | Skema database (sudah dipasang). |
+| `roda-bertuah/config.js` | — | Konfigurasi web Firebase + fungsi data (baca roda, simpan / padam nama). |
+| `firestore.rules` | — | Security Rules Firestore (siapa boleh baca / tulis). |
+| `firebase.json`, `.firebaserc` | — | Konfigurasi projek Firebase (`firebase deploy`). |
+| `supabase/roda-bertuah-schema.sql` | Arkib | Skema lama Supabase (tidak digunakan lagi). |
 
 Link (GitHub Pages):
 - Roda: `https://izzulisyraf011207.github.io/cabutan-bertuah/roda-bertuah/`
 - Admin: `https://izzulisyraf011207.github.io/cabutan-bertuah/roda-bertuah/admin.html`
+
+Link (Firebase Hosting, kandungan sama):
+- Roda: `https://roda-bertuah-izzul.web.app/roda-bertuah/`
+- Admin: `https://roda-bertuah-izzul.web.app/roda-bertuah/admin.html`
+
+## Struktur data Firebase
+
+| Koleksi Firestore | Isi | Siapa boleh baca | Siapa boleh tulis |
+|---|---|---|---|
+| `roda/{id}` | `nama` (nama pendek untuk roda), `kelas`, `jantina` | Semua orang | Admin |
+| `murid/{id}` | `nama` (nama penuh), `kelas`, `jantina`, `dicipta` | Admin | Admin |
+| `admin/{emel}` | Senarai emel admin (huruf kecil) | Admin | Firebase Console sahaja |
+
+"Admin" ialah akaun Firebase Authentication yang emelnya ada dalam koleksi `admin`. Kata laluan
+upload Excel ialah akaun khas `upload@roda-bertuah-izzul.firebaseapp.com` yang juga dalam senarai admin.
+
+Deploy rules / hosting selepas ubah kod: `firebase deploy` (dari folder repo ini).
 
 ## Upload Excel terus dari roda (paling mudah)
 
@@ -22,15 +42,16 @@ Link (GitHub Pages):
 3. Sistem terus baca fail dan tunjuk ringkasan: bilangan lelaki & perempuan setiap kelas, dan
    contoh nama di roda (contoh `AHMAD FAIZ BIN ROSLAN → AHMAD FAIZ`).
 4. Masukkan **kata laluan upload** dan tekan **Simpan & Papar di Roda**. Nama disimpan dalam
-   Supabase dan terus dipapar di roda lelaki & perempuan.
-   - **Upload pertama mencipta kata laluan** (sekurang-kurangnya 4 aksara). Simpan kata laluan ini;
-     ia diperlukan untuk upload seterusnya supaya orang lain yang ada link tidak boleh ubah nama.
+   Firebase dan terus dipapar di roda.
+   - Kata laluan upload sama seperti sebelum pindah ke Firebase. Ia menghalang orang lain yang ada
+     link daripada mengubah nama.
    - **Ganti semua nama lama** (ditanda secara lalai): nama lama dipadam dan diganti dengan fail baru.
      Nyahtanda untuk menambah kepada nama sedia ada.
    - **Papar sahaja di peranti ini**: terus papar di roda tanpa simpan (tanpa kata laluan).
      Hilang bila halaman dimuat semula.
-5. Lupa kata laluan upload? Supabase → **Table Editor → tetapan** → padam baris
-   `kata_laluan_upload`. Upload seterusnya akan mencipta kata laluan baru.
+5. Lupa kata laluan upload? Firebase Console → **Authentication** → **Users** → akaun
+   `upload@roda-bertuah-izzul.firebaseapp.com` → **Reset password** (atau padam dan cipta semula akaun
+   itu dengan kata laluan baru).
 
 ## Susunan Excel yang disyorkan
 
@@ -62,21 +83,20 @@ Baris pertama = tajuk lajur. Satu baris = satu murid.
 
 ## Akaun admin
 
-Akaun admin projek **Cabutan Bertuah** (`izzulmedia01@gmail.com` dan `cabutanbertuah@gmail.com`)
-telah disalin ke projek Roda Bertuah dengan **emel dan kata laluan yang sama**. Kedua-duanya ada
-dalam jadual `admin`. Projek Supabase ini berasingan, jadi jika kata laluan ditukar di satu projek,
-ia tidak berubah di projek yang lain.
+Akaun admin (`izzulmedia01@gmail.com` dan `cabutanbertuah@gmail.com`) telah dipindah ke Firebase
+Authentication dengan **emel dan kata laluan yang sama** seperti di Supabase.
 
 ### Tambah akaun admin baru
 
-1. Supabase → projek **Roda Bertuah** → **Authentication** → **Users** → **Add user** → **Create new user**.
-2. Emel: `izzulmedia01@gmail.com` (sudah ada dalam jadual `admin`), tetapkan kata laluan, tandakan **Auto Confirm User**.
-3. Admin lain: cipta user, kemudian tambah emelnya (huruf kecil) di **Table Editor → admin**.
+1. Firebase Console → projek **Roda Bertuah** → **Authentication** → **Users** → **Add user**
+   (emel + kata laluan).
+2. **Firestore Database** → koleksi `admin` → **Add document**: Document ID = emel itu (huruf kecil),
+   tambah medan `email` dengan nilai yang sama.
 
 ## Cara guna semasa acara
 
 - Buka roda, tekan **MULA**, kemudian **BERHENTI**.
-- Tab **Kelas**: legenda warna kelas + pilih kelas tertentu untuk cabutan dari kelas itu sahaja.
+- Tab **Kelas**: pilih kelas tertentu untuk cabutan dari kelas itu sahaja.
 - **Satu roda sahaja.** Lelaki dan perempuan dari semua kelas bercampur dalam **susunan rawak**
   (tidak ikut kelas atau jantina). Jantina dalam Excel tidak lagi diperlukan.
 - Pemenang dipilih rawak (kriptografi). Selepas menang, tekan **✓ Kekalkan dalam roda** atau
@@ -87,6 +107,7 @@ ia tidak berubah di projek yang lain.
 - Nama yang diimport semasa roda dibuka akan masuk secara automatik (setiap 30 saat).
 - Papan kekunci: `Space` = mula/berhenti. ⛶ = skrin penuh.
 
-## Supaya Supabase tidak berhenti
+## Firebase plan percuma (Spark)
 
-`.github/workflows/roda-bertuah-keep-alive.yml` ping projek ini setiap 3 hari.
+Firebase tidak menghentikan projek yang lama tidak digunakan, jadi ping keep-alive tidak diperlukan
+lagi. Had percuma Firestore (50,000 bacaan & 20,000 tulisan sehari) jauh melebihi keperluan roda ini.

@@ -251,12 +251,14 @@
     </div>
   </main>
 
-  <footer class="footer">Data dari Supabase · projek Roda Bertuah</footer>
+  <footer class="footer">Data dari Firebase · projek Roda Bertuah</footer>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="config.js?v=20261025a"></script>
-  <script src="excel.js?v=20261026a"></script>
+  <script src="config.js?v=20261202a"></script>
+  <script src="excel.js?v=20261202a"></script>
   <script>
   (function () {
     const C = window.RODA_CONFIG;
@@ -273,12 +275,10 @@
       $("logKeluar").hidden = view === "viewLogin";
     }
 
-    async function semak() {
-      const { data: { session } } = await sb.auth.getSession();
-      if (!session) return papar("viewLogin");
-      const { data: admin, error } = await sb.rpc("is_admin");
-      if (error || !admin) {
-        $("bukanAdminMsg").textContent = `Akaun ${session.user.email} bukan admin. Tambah emel ini ke jadual "admin" di Supabase.`;
+    async function semak(user) {
+      if (!user) return papar("viewLogin");
+      if (!(await RodaData.isAdmin(user))) {
+        $("bukanAdminMsg").textContent = `Akaun ${user.email} bukan admin. Tambah emel ini ke koleksi "admin" di Firebase Firestore.`;
         return papar("viewBukanAdmin");
       }
       papar("viewAdmin");
@@ -300,16 +300,17 @@
       e.preventDefault();
       $("loginAlert").classList.remove("show");
       $("btnLogin").disabled = true;
-      const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("kataLaluan").value });
-      $("btnLogin").disabled = false;
-      if (error) {
-        $("loginAlert").textContent = "Emel atau kata laluan salah.";
+      try {
+        await auth.signInWithEmailAndPassword($("email").value.trim(), $("kataLaluan").value);
+      } catch (err) {
+        $("loginAlert").textContent = err.code === "auth/too-many-requests"
+          ? "Terlalu banyak cubaan. Cuba lagi selepas beberapa minit." : "Emel atau kata laluan salah.";
         $("loginAlert").classList.add("show");
-        return;
+      } finally {
+        $("btnLogin").disabled = false;
       }
-      semak();
     });
-    const logKeluar = async () => { await sb.auth.signOut(); papar("viewLogin"); };
+    const logKeluar = async () => { await auth.signOut(); };
     $("logKeluar").onclick = logKeluar;
     $("logKeluar2").onclick = logKeluar;
 
@@ -317,13 +318,7 @@
     async function muat() {
       $("muatSemula").disabled = true;
       try {
-        const out = [];
-        for (let dari = 0; ; dari += 1000) {
-          const { data, error } = await sb.from("murid").select("id,nama,nama_pendek,jantina,kelas").order("id").range(dari, dari + 999);
-          if (error) throw error;
-          out.push(...data);
-          if (data.length < 1000) break;
-        }
+        const out = await RodaData.senaraiMurid();
         semua = out.sort((a, b) => bandingKelas(a.kelas, b.kelas) || a.jantina.localeCompare(b.jantina) || a.nama.localeCompare(b.nama, "ms"));
         render();
       } catch (err) {
@@ -397,12 +392,7 @@
     });
     $("muatSemula").onclick = muat;
 
-    async function padamId(ids) {
-      for (let i = 0; i < ids.length; i += 200) {
-        const { error } = await sb.from("murid").delete().in("id", ids.slice(i, i + 200));
-        if (error) throw error;
-      }
-    }
+    const padamId = (ids) => RodaData.padam(ids);
     $("padamPilih").onclick = async () => {
       const ids = [...dipilih];
       if (!ids.length || !confirm(`Padam ${ids.length} nama yang dipilih?`)) return;
@@ -412,8 +402,7 @@
     $("padamSemua").onclick = async () => {
       if (!confirm(`Padam SEMUA ${semua.length} nama dalam roda lelaki dan perempuan?`)) return;
       try {
-        const { error } = await sb.from("murid").delete().gt("id", 0);
-        if (error) throw error;
+        await RodaData.padamSemua();
         dipilih.clear(); await muat();
       } catch (err) { alert("Gagal memadam: " + err.message); }
     };
@@ -422,10 +411,11 @@
       e.preventDefault();
       const m = { nama: bersih($("tNama").value), jantina: $("tJ").value, kelas: bersihKelas($("tKelas").value) };
       const msg = $("tambahMsg");
-      const { data, error } = await sb.rpc("import_murid", { p_senarai: [m] });
-      if (error) { msg.className = "msg err"; msg.textContent = "Gagal: " + error.message; return; }
+      let res;
+      try { res = await RodaData.simpanNama([m]); }
+      catch (err) { msg.className = "msg err"; msg.textContent = "Gagal: " + err.message; return; }
       msg.className = "msg ok";
-      msg.textContent = data[0].ditambah ? `✓ ${namaPendek(m.nama)} (${m.kelas}) ditambah.` : "Nama ini sudah ada dalam kelas tersebut.";
+      msg.textContent = res.ditambah ? `✓ ${namaPendek(m.nama)} (${m.kelas}) ditambah.` : "Nama ini sudah ada dalam kelas tersebut.";
       $("tNama").value = ""; $("tNama").focus();
       muat();
     });
@@ -499,18 +489,8 @@
       btn.disabled = true;
       msg.className = "msg"; msg.textContent = "Menyimpan…";
       try {
-        if ($("ganti").checked) {
-          const { error } = await sb.from("murid").delete().gt("id", 0);
-          if (error) throw error;
-        }
-        let tambah = 0, abai = 0;
         const data = calon.map(({ nama, jantina, kelas }) => ({ nama, jantina, kelas }));
-        for (let i = 0; i < data.length; i += 500) {
-          const { data: res, error } = await sb.rpc("import_murid", { p_senarai: data.slice(i, i + 500) });
-          if (error) throw error;
-          tambah += res[0].ditambah; abai += res[0].diabaikan;
-          msg.textContent = `Menyimpan… ${Math.min(i + 500, data.length)}/${data.length}`;
-        }
+        const { ditambah: tambah, diabaikan: abai } = await RodaData.simpanNama(data, { ganti: $("ganti").checked });
         msg.className = "msg ok";
         msg.textContent = `✓ ${tambah} nama ditambah ke roda.` + (abai ? ` ${abai} diabaikan (sudah ada / berulang).` : "");
         calon = [];
@@ -543,8 +523,7 @@
       [["BIL", "NAMA", "JANTINA", "KELAS"], ...semua.map((m, i) => [i + 1, m.nama, m.jantina, m.kelas])],
       "senarai-roda-bertuah.xlsx", [6, 40, 10, 16]);
 
-    sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") papar("viewLogin"); });
-    semak();
+    auth.onAuthStateChanged(semak);
   })();
   </script>
 </body>

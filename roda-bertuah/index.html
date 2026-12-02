@@ -581,11 +581,13 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="config.js?v=20261025a"></script>
-  <script src="excel.js?v=20261026a"></script>
+  <script src="config.js?v=20261202a"></script>
+  <script src="excel.js?v=20261202a"></script>
   <script>
   (function () {
     const C = window.RODA_CONFIG;
@@ -621,8 +623,8 @@
     const chipKelas = (kelas) => `<span class="kchip"><i style="background:var(--gold-2)"></i>${esc(kelas)}</span>`;
     // Nama yang dibuang dari roda. buang: true = dibuang, false = dikekalkan, null = belum dipilih.
     // Rekod lama (tiada medan buang) dikira sudah dibuang seperti sebelum ini.
-    const sudahMenang = () => new Set(pemenang.filter((w) => w.buang === true || w.buang === undefined).map((w) => w.id));
-    const pernahMenang = () => new Set(pemenang.map((w) => w.id));
+    const sudahMenang = () => new Set(pemenang.filter((w) => w.buang === true || w.buang === undefined).map((w) => String(w.id)));
+    const pernahMenang = () => new Set(pemenang.map((w) => String(w.id)));
 
     // ================= Susunan rawak =================
     // Nama disusun secara rawak sepenuhnya (lelaki & perempuan, semua kelas bercampur).
@@ -647,7 +649,7 @@
     }
     function susunRawak(senarai) {
       const r = prng(BENIH ^ senarai.length);
-      return kocok([...senarai].sort((a, b) => a.id - b.id), r);
+      return kocok([...senarai].sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1)), r);
     }
 
     let modLokal = false;    // true: nama dari Excel dipapar di peranti ini sahaja (tidak disimpan)
@@ -1188,7 +1190,6 @@
     const X = window.RodaExcel;
     let calon = [];            // { nama, jantina, kelas } dari fail Excel
     let kataLaluan = "";       // diingat sepanjang halaman dibuka
-    let adaKataLaluan = true;
 
     async function bukaUpload() {
       if (state !== "idle") return;
@@ -1198,14 +1199,8 @@
       $("upPw").value = kataLaluan;
       tunjukPw(false);
       $("up").classList.add("show");
-      try {
-        const { data, error } = await sb.rpc("ada_kata_laluan");
-        if (!error) adaKataLaluan = !!data;
-      } catch (_) {}
-      $("upPwLabel").textContent = adaKataLaluan ? "Kata laluan upload" : "Cipta kata laluan upload";
-      $("upPwHint").textContent = adaKataLaluan
-        ? "Kata laluan yang dicipta semasa upload pertama."
-        : "Upload pertama: cipta kata laluan baru (sekurang-kurangnya 4 aksara). Simpan kata laluan ini — ia diperlukan untuk upload seterusnya.";
+      $("upPwLabel").textContent = "Kata laluan upload";
+      $("upPwHint").textContent = "Kata laluan upload yang sama seperti sebelum ini.";
     }
     const tutupUpload = () => $("up").classList.remove("show");
 
@@ -1276,9 +1271,12 @@
     upDrop.addEventListener("drop", (e) => prosesUpload(e.dataTransfer.files));
 
     const RALAT_UPLOAD = {
-      KATA_LALUAN_SALAH: "Kata laluan salah.",
-      KATA_LALUAN_PENDEK: "Kata laluan mesti sekurang-kurangnya 4 aksara.",
-      DATA_TIDAK_SAH: "Data fail tidak sah.",
+      "auth/invalid-credential": "Kata laluan salah.",
+      "auth/wrong-password": "Kata laluan salah.",
+      "auth/invalid-login-credentials": "Kata laluan salah.",
+      "auth/too-many-requests": "Terlalu banyak cubaan. Cuba lagi selepas beberapa minit.",
+      "auth/network-request-failed": "Tiada sambungan internet.",
+      "permission-denied": "Akaun upload tidak dibenarkan menyimpan nama.",
     };
 
     $("upSimpan").onclick = async () => {
@@ -1290,15 +1288,10 @@
       msg.className = "up-msg"; msg.textContent = "Menyimpan…";
       try {
         const data = calon.map(({ nama, jantina, kelas }) => ({ nama, jantina, kelas }));
-        let tambah = 0;
-        for (let i = 0; i < data.length; i += 500) {
-          const { data: res, error } = await sb.rpc("upload_nama", {
-            p_kata_laluan: pw, p_senarai: data.slice(i, i + 500), p_ganti: ganti && i === 0,
-          });
-          if (error) throw error;
-          tambah += res[0].ditambah;
-          msg.textContent = `Menyimpan… ${Math.min(i + 500, data.length)}/${data.length}`;
-        }
+        const store = await RodaData.storeUpload(pw);
+        msg.textContent = `Menyimpan ${data.length} nama…`;
+        const { ditambah: tambah } = await RodaData.simpanNama(data, { ganti, store });
+        await RodaData.tamatUpload();
         kataLaluan = pw;
         if (ganti) { pemenang = []; simpanPemenang(); }
         modLokal = false;
@@ -1310,12 +1303,12 @@
       } catch (err) {
         console.error(err);
         msg.className = "up-msg err";
-        msg.textContent = RALAT_UPLOAD[err.message] || "Gagal menyimpan: " + err.message;
+        msg.textContent = RALAT_UPLOAD[err.code] || "Gagal menyimpan: " + err.message;
         renderCalon();
       }
     };
 
-    // Papar terus tanpa simpan ke Supabase (untuk peranti ini sahaja).
+    // Papar terus tanpa simpan ke Firebase (untuk peranti ini sahaja).
     $("upLokal").onclick = () => {
       const unik = new Map();
       calon.forEach((r) => {
@@ -1325,9 +1318,9 @@
       const senarai = [...unik.values()];
       const nama = X.namaRoda(senarai);
       modLokal = true;
-      pemenang = pemenang.filter((w) => w.id > 0);
+      pemenang = pemenang.filter((w) => !String(w.id).startsWith("lokal-"));
       simpanPemenang();
-      pasangNama(senarai.map((r, i) => ({ id: -(i + 1), nama: nama[i], jantina: r.jantina || "-", kelas: r.kelas })));
+      pasangNama(senarai.map((r, i) => ({ id: `lokal-${i + 1}`, nama: nama[i], jantina: r.jantina || "-", kelas: r.kelas })));
       tutupUpload();
       toast(`${senarai.length} nama dipapar di peranti ini sahaja (tidak disimpan).`);
     };

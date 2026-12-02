@@ -1,0 +1,53 @@
+rules_version = '2';
+
+// Roda Bertuah (Firebase projek roda-bertuah-izzul)
+//
+//   roda/{id}    Nama yang dipapar di roda: nama pendek (tanpa BIN/BINTI) + kelas + jantina.
+//                Awam boleh baca (roda tanpa log masuk). Hanya admin boleh tulis.
+//   murid/{id}   Nama penuh (untuk rujukan admin). Hanya admin boleh baca & tulis.
+//   admin/{email} Senarai emel admin (huruf kecil). Diurus dari Firebase Console sahaja.
+//
+// "Admin" = akaun Firebase Authentication yang emelnya ada dalam koleksi admin,
+// termasuk akaun khas kata laluan upload Excel.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/admin/$(request.auth.token.email.lower()));
+    }
+
+    function jantinaSah(d) {
+      return d.jantina in ['L', 'P', '-'];
+    }
+
+    match /roda/{id} {
+      allow read: if true;
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['nama', 'kelas', 'jantina'])
+        && request.resource.data.nama is string && request.resource.data.nama.size() > 0 && request.resource.data.nama.size() <= 200
+        && request.resource.data.kelas is string && request.resource.data.kelas.size() > 0 && request.resource.data.kelas.size() <= 60
+        && jantinaSah(request.resource.data);
+    }
+
+    match /murid/{id} {
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['nama', 'kelas', 'jantina', 'dicipta'])
+        && request.resource.data.nama is string && request.resource.data.nama.size() > 0 && request.resource.data.nama.size() <= 160
+        && request.resource.data.kelas is string && request.resource.data.kelas.size() > 0 && request.resource.data.kelas.size() <= 60
+        && jantinaSah(request.resource.data);
+    }
+
+    match /admin/{email} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

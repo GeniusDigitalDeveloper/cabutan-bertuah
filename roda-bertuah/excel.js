@@ -76,7 +76,8 @@ window.RodaExcel = (function () {
     }
     return { isi, nama, kuat, nisbah: isi ? nama / isi : 0, skor: nama + kuat * 2 };
   }
-  const lajurNamaSah = (n) => n.nama >= 2 && n.nisbah >= 0.6;
+  // Lajur bertajuk NAMA cukup satu nama; lajur tanpa tajuk perlu sekurang-kurangnya dua.
+  const lajurNamaSah = (n, min = 2) => n.nama >= min && n.nisbah >= 0.6;
 
   // Pulangkan { rows, sebab } — sebab diisi jika sheet diabaikan.
   function bacaSheet(aoa, kelasLalai, sumber) {
@@ -115,7 +116,7 @@ window.RodaExcel = (function () {
     }
 
     // Lajur bertajuk NAMA mesti benar-benar berisi nama orang; jika tidak, cari lajur nama terbaik.
-    if (cN >= 0 && !lajurNamaSah(nilaiLajur(aoa, h + 1, cN))) cN = -1;
+    if (cN >= 0 && !lajurNamaSah(nilaiLajur(aoa, h + 1, cN), 1)) cN = -1;
     if (cN < 0) {
       const lebar = Math.max(0, ...aoa.slice(0, 300).map((r) => (r || []).length));
       let terbaik = null;

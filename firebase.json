@@ -1,0 +1,38 @@
+{
+  "firestore": {
+    "database": "(default)",
+    "location": "asia-southeast1",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true
+    }
+  },
+  "hosting": {
+    "site": "roda-bertuah-izzul",
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "firestore.rules",
+      "firestore.indexes.json",
+      ".firebaserc",
+      "**/.*",
+      "**/node_modules/**",
+      "supabase/**",
+      "firebase-tools/**",
+      "CLAUDE.md",
+      "**/README.md",
+      "docs/**",
+      "*.md"
+    ],
+    "redirects": [
+      {
+        "source": "/",
+        "destination": "/roda-bertuah/",
+        "type": 302
+      }
+    ]
+  }
+}
